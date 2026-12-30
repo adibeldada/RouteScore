@@ -4,10 +4,10 @@ from aws_cdk import (
     Duration,                        # time values: Duration.seconds(10), Duration.minutes(5), Duration.days(90)
     RemovalPolicy,                   # what happens to a resource when the stack is deleted (keep or destroy)
     Stack,                           # the base class InfraStack builds on (one deployable group of AWS resources)
-    aws_lambda as _lambda,           # Lambda functions (fetch, process, api) + their code and runtime
-    aws_events as events,            # EventBridge rules: the timers (every minute, every hour)
+    aws_lambda as _lambda,           # Lambda functions (fetch, process, api, refresh) + their code and runtime
+    aws_events as events,            # EventBridge rules: the timers (every minute, every hour, every day)
     aws_events_targets as targets,   # what a rule runs: targets.LambdaFunction(fetch_fn)
-    aws_s3 as s3,                    # S3 buckets: data (raw/, arrivals/) and the website files
+    aws_s3 as s3,                    # S3 buckets: data (raw/, arrivals/, static/) and the website files
     aws_dynamodb as dynamodb,        # DynamoDB stats table
     aws_apigateway as apigateway,    # API Gateway: gives api_fn a URL
     aws_cloudfront as cloudfront,             # CloudFront: serves the site over HTTPS + caches it worldwide
@@ -24,7 +24,8 @@ class InfraStack(Stack):
         super().__init__(scope, construct_id, **kwargs)
 
         # --- STORAGE ---
-        # Data bucket: raw/ = every minute's feed, arrivals/ = every hour's results.
+        # Data bucket: raw/ = every minute's feed, arrivals/ = every hour's results,
+        # static/ = route + stop names (routes.txt, stops.txt), refreshed daily.
         # raw/ files are auto-deleted after 90 days to keep costs down.
         bucket = s3.Bucket(
             self, "RawFeedBucket",
@@ -51,7 +52,7 @@ class InfraStack(Stack):
         )
 
         # --- THE CODE (shared) ---
-        # All three Lambdas run code from the same src/ folder, so package it once.
+        # All four Lambdas run code from the same src/ folder, so package it once.
         # Installs src/requirements.txt inside a Lambda-like Docker container.
         code = _lambda.Code.from_asset(
             "../src",
@@ -129,12 +130,14 @@ class InfraStack(Stack):
             timeout=Duration.seconds(10),
             memory_size=256,
             environment={
-                "TABLE_NAME" : table.table_name
+                "TABLE_NAME" : table.table_name,
+                "BUCKET_NAME": bucket.bucket_name,     # api.py reads static/routes.txt + stops.txt
             },
         )
 
-        # api_fn needs to be able to read the table
+        # api_fn needs to be able to read the table and the name files
         table.grant_read_data(api_fn)       # API only reads the stats table
+        bucket.grant_read(api_fn)           # and static/routes.txt + static/stops.txt
 
         # API Gateway: gives api_fn a URL. Every path (/home, /routes/5828, ...)
         # is sent to api_fn's lambda_handler, which decides what to do.
@@ -145,6 +148,31 @@ class InfraStack(Stack):
                 throttling_rate_limit=10,     # max 10 requests/second on average
                 throttling_burst_limit=20,    # allow short bursts up to 20 at once
             ),
+        )
+
+        # --- LAMBDA 4: REFRESH SCHEDULE (once a day) ---
+        # Runs src/refresh_schedule.py: downloads the city's latest GTFS zip and merges
+        # routes.txt + stops.txt into static/ in the bucket (keeps old ids the city dropped).
+        refresh_fn = _lambda.Function(
+            self, "RefreshScheduleFunction",
+            runtime=_lambda.Runtime.PYTHON_3_13,
+            handler="refresh_schedule.lambda_handler",
+            code=code,
+            timeout=Duration.seconds(60),              # one ~10 MB download + two small merges
+            memory_size=512,                           # holds the zip in memory
+            environment={
+                "BUCKET_NAME": bucket.bucket_name,
+            },
+        )
+
+        # Refresh reads and writes static/routes.txt and static/stops.txt.
+        bucket.grant_read_write(refresh_fn)
+
+        # Timer: run once a day at 9:00 UTC (4am Toronto), a quiet time for the feed.
+        daily_rule = events.Rule(
+            self, "EveryDay",
+            schedule=events.Schedule.cron(minute="0", hour="9"),
+            targets=[targets.LambdaFunction(refresh_fn)],
         )
 
         # HTTPS certificate for routescore.adibeldada.com (made in the console, in us-east-1 because CloudFront needs that)
@@ -164,7 +192,7 @@ class InfraStack(Stack):
             default_root_object="index.html",              # bare link opens index.html
             domain_names=["routescore.adibeldada.com"],    # my own address for the site
             certificate=site_cert,                         # proves to browsers that it's really mine (HTTPS)
-         )
+        )
 
         # Upload frontend/ into site_bucket on every cdk deploy, then clear CloudFront's cache.
         s3deploy.BucketDeployment(
@@ -179,4 +207,3 @@ class InfraStack(Stack):
         # Printed after cdk deploy.
         CfnOutput(self, "ApiUrl", value=api.url)                                            # the API's URL
         CfnOutput(self, "SiteUrl", value="https://" + distribution.distribution_domain_name) # the website's URL
-        
