@@ -60,8 +60,8 @@ def load_stops(path):
 
     return stops
 
-routes = load_routes(os.path.join(os.path.dirname(__file__), "routes.txt"))   # "5828" -> "01 KING"
-stops = load_stops(os.path.join(os.path.dirname(__file__), "stops.txt"))      # "1001" -> "KING at JAMES"
+routes = load_routes(os.path.join(os.path.dirname(__file__), "gtfs", "routes.txt"))   # "5828" -> "01 KING"
+stops = load_stops(os.path.join(os.path.dirname(__file__), "gtfs", "stops.txt"))      # "1001" -> "KING at JAMES"
 
 
 def pct(part, total):

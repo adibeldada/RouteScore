@@ -28,17 +28,18 @@ RouteScore tracks how reliable Hamilton's HSR buses really are. Every minute, it
 
 ### In use
 - Language: Python
-- Compute: AWS Lambda (fetch every minute, process every hour)
+- Compute: AWS Lambda (fetch every minute, process every hour, API)
 - Scheduling: Amazon EventBridge
 - Storage: Amazon S3 (raw feed snapshots + hourly arrivals)
 - Database: Amazon DynamoDB (running reliability totals by route, stop, hour and day)
+- API: Amazon API Gateway (REST, throttled)
+- Frontend: HTML/CSS/JavaScript + Chart.js, hosted on S3 + CloudFront
+- Domain + HTTPS: AWS Certificate Manager, Cloudflare DNS
 - Infrastructure as Code: AWS CDK (Python)
 
 ### Planned
 - Messaging: Amazon SQS
 - Alerts: Amazon SNS
-- API: Amazon API Gateway
-- Frontend: HTML/JavaScript, hosted on S3 + CloudFront
 - Testing: pytest, moto (mocked AWS services)
 - CI/CD: GitHub Actions
 
@@ -88,10 +89,14 @@ Known issues, STATUS: ✅ **Fixed**
 - [x] Day picker: how a route did on a specific day
 - [x] Deploy frontend (S3 + CloudFront, HTTPS)
 
-### v0.5: Trends over time
-- [ ] Monthly totals per route (`ROUTE#id / MONTH#YYYY-MM`)
-- [ ] Monthly rush-hour totals per route (`ROUTE#id / MONTH#YYYY-MM#HOUR#HH`)
-- [ ] Rebuild past months from saved arrivals (backfill)
+### v0.5: Trends over time + schedule changes
+- [x] Refresh route and stop names from the city's latest schedule (keep old IDs, add new ones)
+- [ ] Auto-download the city's schedule daily (Lambda + S3), so new routes and stops get names without a redeploy
+- [ ] API reads route and stop names from S3 instead of files bundled with the code
+- [ ] Group stats by route number instead of route ID, so a route keeps one history across schedule changes
+- [ ] Monthly totals per route (`ROUTE#num / MONTH#YYYY-MM`)
+- [ ] Monthly rush-hour totals per route (`ROUTE#num / MONTH#YYYY-MM#HOUR#HH`)
+- [ ] Rebuild all stats from saved arrivals (backfill, timed to finish between hourly runs)
 - [ ] API: route stats for a chosen month
 - [ ] Dashboard: month picker and month-vs-month comparison (e.g. fall vs. winter rush hour)
 
@@ -130,7 +135,6 @@ Known issues, STATUS: ✅ **Fixed**
 - [ ] Runs within AWS free usage limits
 
 ### Future ideas
-- [ ] Auto-download the latest static schedule daily (Lambda + S3)
 - [ ] Delay prediction from historical data
 - [ ] Weather impact on delays (needs v0.5 monthly data)
 - [ ] Weekly reliability report by email
