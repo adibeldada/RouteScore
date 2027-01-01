@@ -27,6 +27,7 @@ fetch(API + "/leaderboard")                             // ask the API for /lead
     const list = document.getElementById("leaderboard");
     const picker = document.getElementById("route-picker");
     const dayPicker = document.getElementById("day-route-picker");
+    const monthRoutePicker = document.getElementById("month-route-picker");
     list.innerHTML = ""
     let rank = 1;
 
@@ -41,6 +42,7 @@ fetch(API + "/leaderboard")                             // ask the API for /lead
       </tr>`;
       picker.innerHTML += `<option value="${route.route_id}">${route.name}</option>`;
       dayPicker.innerHTML += `<option value="${route.route_id}">${route.name}</option>`;
+      monthRoutePicker.innerHTML += `<option value="${route.route_id}">${route.name}</option>`;
       rank += 1;
     }
   } )
@@ -82,7 +84,7 @@ document.getElementById("route-picker").addEventListener("change", function (eve
       onTimeChart.destroy();
       onTimeChart = null;
     }
-    for (const box of document.querySelectorAll(".chart-box")) box.hidden = true;   // hide the charts again
+    for (const box of document.querySelectorAll(".hour-box")) box.hidden = true;    // hide the hour charts again (not the month chart)
     return;
   }
 
@@ -161,7 +163,7 @@ document.getElementById("route-picker").addEventListener("change", function (eve
           }
         }
       });
-      for (const box of document.querySelectorAll(".chart-box")) box.hidden = false;
+      for (const box of document.querySelectorAll(".hour-box")) box.hidden = false;   // show the hour charts
     });   // closes .then
 });       // closes the listener
 
@@ -180,7 +182,8 @@ fetch(API + "/stops")
 
   });
 
-  // ===== Stop picked: show its numbers =====
+// ===== REQUEST 5: GET /stops/<id> =====
+// When a stop is picked: that stop's numbers → fills <section id="stop-result">
 document.getElementById("stop-input").addEventListener("change", function (event) {
   const result = document.getElementById("stop-result");
   const stopId = event.target.value.split(" – ")[0];
@@ -240,6 +243,105 @@ function loadDay() {
     });
 }
 
+// ===== REQUEST 8: GET /routes/<id>/months/<month> =====
+// When the route OR the month changes: that route's numbers that month (all day + rush hour) → fills <section id="month-result">
+function loadMonth() {
+  const result = document.getElementById("month-result");                  // where the answer goes
+  const routeId = document.getElementById("month-route-picker").value;     // e.g. "01"
+  const month = document.getElementById("month-picker").value;             // e.g. "2026-12"
+
+  if (routeId === "" || month === "") {                                     // one of them not picked yet
+    result.textContent = "Pick a route and a month.";
+    return;
+  }
+
+  fetch(API + "/routes/" + routeId + "/months/" + month)
+    .then(function (response) {
+      if (!response.ok) {                                                   // 404 = no data that month
+        result.textContent = "No data for that month.";
+        return null;
+      }
+      return response.json();                                               // envelope → object
+    })
+    .then(function (data) {                                                 // data = {route_id, name, month, overall, rush}
+      if (data === null) return;                                            // already showed the error
+
+      const overall = data.overall;
+      const rush = data.rush;
+
+      let text = `${data.name} in ${monthLabel(month)}: on time ${overall.on_time}% | late ${overall.late}% | early ${overall.early}% | ${overall.total.toLocaleString()} arrivals`;
+
+      if (rush !== null) {                                                  // some routes don't run in rush hours
+        text += ` — rush hour: on time ${rush.on_time}% | late ${rush.late}% | early ${rush.early}% | ${rush.total.toLocaleString()} arrivals`;
+      }
+
+      result.textContent = text;
+    });
+}
+
+// Turn "2026-10" into "Oct 2026"
+function monthLabel(month) {
+  const names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const year = month.split("-")[0];                    // "2026"
+  const monthNum = parseInt(month.split("-")[1]);      // "10" → 10
+  return `${names[monthNum - 1]} ${year}`;             // names[9] = "Oct" (lists start at 0)
+}
+
+// ===== REQUEST 7: GET /months =====
+// When the page loads: every month's numbers for all of Hamilton → fills the month table + draws the month chart
+fetch(API + "/months")
+  .then(function (response) {
+    return response.json();                            // envelope → object
+  })
+  .then(function (data) {                              // data = [{month, all: {...}, rush: {...}}, ...] oldest first
+    const rows = document.getElementById("month-rows");
+    const monthPicker = document.getElementById("month-picker");
+    rows.innerHTML = "";                               // clear "Loading..."
+
+    const labels = [];                                 // x-axis: "Oct 2026", "Nov 2026", ...
+    const allValues = [];                              // on time % all day, per month
+    const rushValues = [];                             // on time % in rush hours, per month
+
+    for (const month of data) {                        // one row + one chart point per month
+      rows.innerHTML += `<tr>
+        <td>${monthLabel(month.month)}</td>
+        <td>${month.all.on_time}%</td>
+        <td>${month.all.late}%</td>
+        <td>${month.all.early}%</td>
+        <td>${month.all.total.toLocaleString()}</td>
+        <td>${month.rush.on_time}%</td>
+        <td>${month.rush.late}%</td>
+      </tr>`;
+
+      labels.push(monthLabel(month.month));
+      allValues.push(month.all.on_time);
+      rushValues.push(month.rush.on_time);
+      monthPicker.innerHTML += `<option value="${month.month}">${monthLabel(month.month)}</option>`;   // "2026-10" → "Oct 2026"
+    }
+
+    // Chart: on time % by month, all day vs rush hour
+    new Chart(document.getElementById("month-chart"), {
+      type: "line",
+      data: {
+        labels: labels,
+        datasets: [
+          { label: "All day on time %",   data: allValues,  borderColor: "#2681dd", backgroundColor: "#2681dd" },   // blue
+          { label: "Rush hour on time %", data: rushValues, borderColor: "#d9534f", backgroundColor: "#d9534f" }    // red
+        ]
+      },
+      options: {
+        plugins: {
+          title: { display: true, text: "Hamilton: on time by month (rush hour = 6–9am + 3–6pm)" }
+        },
+        scales: {
+          y: { beginAtZero: true, max: 100, title: { display: true, text: "% of arrivals" } }
+        }
+      }
+    });
+  });
+
+
 document.getElementById("day-route-picker").addEventListener("change", loadDay);   // route changed → reload
 document.getElementById("day-picker").addEventListener("change", loadDay);         // date changed → reload
-
+document.getElementById("month-route-picker").addEventListener("change", loadMonth);   // route changed → reload
+document.getElementById("month-picker").addEventListener("change", loadMonth);         // month changed → reload

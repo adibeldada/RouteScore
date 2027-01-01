@@ -14,6 +14,29 @@
   <!-- All of Hamilton: filled by app.js from /home -->
   <section id="system">Loading...</section>
 
+  <!-- Hamilton by month: chart + table filled by app.js from /months (all day vs rush hour) -->
+  <h2>Hamilton bus reliability by month</h2>
+  <div class="chart-box">
+    <canvas id="month-chart"></canvas>        <!-- Chart.js draws the month chart here -->
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Month</th>
+        <th>On time</th>
+        <th>Late</th>
+        <th>Early</th>
+        <th>Arrivals</th>
+        <th>Rush on time</th>
+        <th>Rush late</th>
+      </tr>
+    </thead>
+    <tbody id="month-rows">                   <!-- app.js puts one <tr> per month here -->
+      <tr><td colspan="7">Loading...</td></tr>
+    </tbody>
+  </table>
+
   <!-- Leaderboard: filled by app.js from /leaderboard -->
   <h2>Routes, most to least reliable</h2>
   <table>
@@ -38,10 +61,10 @@
     <option value="">Pick a route</option>   <!-- placeholder option -->
   </select>
 
-  <div class="chart-box" hidden>
+  <div class="chart-box hour-box" hidden>     <!-- hour-box: app.js shows/hides only these (not the month chart) -->
   <canvas id="hour-chart"></canvas>
   </div>
-  <div class="chart-box" hidden>
+  <div class="chart-box hour-box" hidden>
   <canvas id="on-time-chart"></canvas>
   </div>
   <section id="route-overall"></section>      <!-- overall numbers for the picked route -->
@@ -68,6 +91,16 @@
   </select>
   <input type="date" id="day-picker">
   <section id="day-result"></section>
+
+  <!-- Route by month: routes filled from /leaderboard, months filled from /months -->
+  <h2>Route by month</h2>
+  <select id="month-route-picker">
+    <option value="">Pick a route</option>   <!-- placeholder option -->
+  </select>
+  <select id="month-picker">
+    <option value="">Pick a month</option>   <!-- placeholder option -->
+  </select>
+  <section id="month-result"></section>
 
   <footer>
   Built by <a href="https://adibeldada.com" target="_blank" rel="noopener">Adib El Dada</a> ·

@@ -89,7 +89,7 @@ Known issues, STATUS: ✅ **Fixed**
 - [x] Day picker: how a route did on a specific day
 - [x] Deploy frontend (S3 + CloudFront, HTTPS)
 
-### v0.5: Trends over time + schedule changes
+### ✅ v0.5: Trends over time + schedule changes
 - [x] Refresh route and stop names from the city's latest schedule (keep old IDs, add new ones)
 - [x] Auto-download the city's schedule daily (Lambda + S3), so new routes and stops get names without a redeploy
 - [x] API reads route and stop names from S3 instead of files bundled with the code
@@ -98,7 +98,7 @@ Known issues, STATUS: ✅ **Fixed**
 - [x] Monthly rush-hour totals per route (`ROUTE#num / MONTH#YYYY-MM#HOUR#HH`)
 - [x] Rebuild all stats from saved arrivals (backfill, timed to finish between hourly runs)
 - [x] API: route stats for a chosen month
-- [ ] Dashboard: month picker and month-vs-month comparison (e.g. fall vs. winter rush hour)
+- [x] Dashboard: month picker and month-vs-month comparison (e.g. fall vs. winter rush hour)
 
 ### v0.6: Quality
 - [ ] Unit tests (pytest) for delay and stats logic
