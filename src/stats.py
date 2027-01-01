@@ -48,7 +48,9 @@ def aggregate(final, route_numbers):
         # Rush row only counts arrivals scheduled in a rush hour
         if hour in RUSH_HOURS:
             month_rush = ("MONTH#" + month, "ROUTE#" + number + "#RUSH")   # route that month, rush hours only
+            month_all_rush = ("MONTH#" + month, "RUSH")
             keys.append(month_rush)
+            keys.append(month_all_rush)
 
         # "on time" -> "on_time" (the counter names can't have spaces)
         status = arrival["status"].replace(" ", "_")

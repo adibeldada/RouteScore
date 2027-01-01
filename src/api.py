@@ -247,6 +247,42 @@ def get_stop(stop_id):
 
     return result
 
+def get_all_months():
+    rows = scan_all(Attr("pk").begins_with("MONTH#") & (Attr("sk").eq("ALL") | Attr("sk").eq("RUSH")))
+
+    months = {}     # "2026-10" -> {"month": "2026-10", "all": {...}, "rush": {...}}
+
+    for row in rows:
+        sk = row["sk"]
+        month = row["pk"].replace("MONTH#", "")        # "MONTH#2026-10" -> "2026-10"
+
+        if month not in months:                        # first row for this month -> start its entry
+            months[month] = {"month": month}
+
+        early = int(row["early"])                      # DynamoDB gives Decimal -> int
+        on_time = int(row["on_time"])
+        late = int(row["late"])
+        total = int(row["total"])
+
+        if sk == "ALL":
+            months[month]["all"] = {
+                "on_time": pct(on_time, total),
+                "late": pct(late, total),
+                "early": pct(early, total),
+                "total": total,
+            }
+
+        elif sk == "RUSH":
+            months[month]["rush"] = {
+                "on_time": pct(on_time, total),
+                "late": pct(late, total),
+                "early": pct(early, total),
+                "total": total,
+            }
+
+    return sorted(months.values(), key=lambda m: m["month"])   # oldest month first
+
+
 
 def respond(status, body):
     """Wrap data in the format API Gateway expects. its a helper funciton"""
@@ -315,6 +351,11 @@ def lambda_handler(event, context):
     elif len(parts) == 1 and parts[0] == "stops":
         result = get_stops()
         return respond(200, result)
+    
+    # /months -> get_all_months
+    elif len(parts) == 1 and parts[0] == "months":
+        result = get_all_months()
+        return respond(200, result)
 
     return respond(404, {"error": "not found"})             # path didn't match anything
     
@@ -340,3 +381,9 @@ if __name__ == "__main__":
     print(lambda_handler({"path": "/stops/0"}, None))          # → 404
     print(lambda_handler({"path": "/stops"}, None)["statusCode"])   # → 200 (just the code; the body is huge)
     print(lambda_handler({"path": "/banana"}, None))           # → 404
+    print(lambda_handler({"path": "/months"}, None))
+    
+    months = get_all_months()
+    print(len(months))                           # 4 (Oct, Nov, Dec, Jan)
+    print([m["month"] for m in months])          # ['2026-10', '2026-11', '2026-12', '2027-01'] (oldest first)
+    print(months[0])                             # October: {"month": "2026-10", "all": {...}, "rush": {...}}
