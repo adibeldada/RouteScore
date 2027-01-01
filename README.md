@@ -97,7 +97,7 @@ Known issues, STATUS: ✅ **Fixed**
 - [x] Monthly totals per route (`ROUTE#num / MONTH#YYYY-MM`) 
 - [x] Monthly rush-hour totals per route (`ROUTE#num / MONTH#YYYY-MM#HOUR#HH`)
 - [x] Rebuild all stats from saved arrivals (backfill, timed to finish between hourly runs)
-- [ ] API: route stats for a chosen month
+- [x] API: route stats for a chosen month
 - [ ] Dashboard: month picker and month-vs-month comparison (e.g. fall vs. winter rush hour)
 
 ### v0.6: Quality

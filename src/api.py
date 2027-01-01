@@ -282,6 +282,52 @@ def get_all_months():
 
     return sorted(months.values(), key=lambda m: m["month"])   # oldest month first
 
+def get_route_month(route_id, month):
+    # One month, one route: the ROUTE#01 row (all day) + the ROUTE#01#RUSH row (rush hours)
+    response = table.query(KeyConditionExpression=Key("pk").eq("MONTH#" + month) & Key("sk").begins_with("ROUTE#" + route_id))
+    rows = response["Items"]
+
+    if not rows:
+        return None
+
+    overall = None      # None = no row found (null in JSON)
+    rush = None
+
+    for row in rows:
+        sk = row["sk"]
+        early = int(row["early"])                      # DynamoDB gives Decimal -> int
+        on_time = int(row["on_time"])
+        late = int(row["late"])
+        total = int(row["total"])
+
+        if sk == "ROUTE#" + route_id:                  # all day
+            overall = {
+                "on_time": pct(on_time, total),
+                "late": pct(late, total),
+                "early": pct(early, total),
+                "total": total,
+            }
+
+        elif sk == "ROUTE#" + route_id + "#RUSH":      # rush hours only (06-08, 15-17)
+            rush = {
+                "on_time": pct(on_time, total),
+                "late": pct(late, total),
+                "early": pct(early, total),
+                "total": total,
+            }
+
+    if overall is None:                                # only matched some other route (e.g. 1 vs 10)
+        return None
+
+    result = {
+        "route_id": route_id,
+        "name": routes.get(route_id, "Unknown"),
+        "month": month,
+        "overall": overall,
+        "rush": rush,
+    }
+
+    return result
 
 
 def respond(status, body):
@@ -356,6 +402,15 @@ def lambda_handler(event, context):
     elif len(parts) == 1 and parts[0] == "months":
         result = get_all_months()
         return respond(200, result)
+    
+    # /routes/<route_id>/month/<month> -> get_route_month(route_id, month) 
+    elif len(parts) == 4 and parts[0] == "routes" and parts[2] == "months":
+        route_id = parts[1]
+        month = parts[3]
+        result = get_route_month(route_id, month)
+        if result is None:                                  # no data that day
+            return respond(404, {"error": "not found"})
+        return respond(200, result)
 
     return respond(404, {"error": "not found"})             # path didn't match anything
     
@@ -382,8 +437,12 @@ if __name__ == "__main__":
     print(lambda_handler({"path": "/stops"}, None)["statusCode"])   # → 200 (just the code; the body is huge)
     print(lambda_handler({"path": "/banana"}, None))           # → 404
     print(lambda_handler({"path": "/months"}, None))
+    print(lambda_handler({"path": "/routes/01/months/2026-12"}, None))   # → 200
+    print(lambda_handler({"path": "/routes/01/months/2020-01"}, None))   # → 404
     
     months = get_all_months()
     print(len(months))                           # 4 (Oct, Nov, Dec, Jan)
     print([m["month"] for m in months])          # ['2026-10', '2026-11', '2026-12', '2027-01'] (oldest first)
     print(months[0])                             # October: {"month": "2026-10", "all": {...}, "rush": {...}}
+    print(get_route_month("01", "2026-12"))      # 01 KING in December: overall + rush
+    print(get_route_month("01", "2020-01"))      # no data -> None
