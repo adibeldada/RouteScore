@@ -17,6 +17,8 @@ from zoneinfo import ZoneInfo
 
 import boto3
 dynamodb = boto3.resource("dynamodb")
+# Rush hours (Toronto time), picked from the hour charts: morning + afternoon commute
+RUSH_HOURS = {"06", "07", "08", "15", "16", "17"}
 
 def aggregate(final, route_numbers):
     """Count arrivals into scoreboard rows: (pk, sk) -> {early, on_time, late, total}."""
@@ -31,17 +33,28 @@ def aggregate(final, route_numbers):
         number = route_numbers.get(arrival["route_id"], arrival["route_id"])   # "5933" -> "01"
         # Unix seconds -> Toronto time (used by the hour and day keys)
         when = datetime.fromtimestamp(arrival["scheduled_time"], ZoneInfo("America/Toronto"))
+        month = when.strftime("%Y-%m")                                      # "2026-10"
+        hour = when.strftime("%H")                                          # "17"
 
         route_all = ("ROUTE#" + number, "ALL")                              # route overall
-        route_hour = ("ROUTE#" + number, "HOUR#" + when.strftime("%H"))     # route at that hour
-        stop_all = ("STOP#" + arrival["stop_id"], "ALL")                                 # stop overall
+        route_hour = ("ROUTE#" + number, "HOUR#" + hour)                    # route at that hour
+        stop_all = ("STOP#" + arrival["stop_id"], "ALL")                    # stop overall
         day_route = ("DAY#" + when.strftime("%Y-%m-%d"), "ROUTE#" + number) # route on that day
+        month_all = ("MONTH#" + month, "ALL")                               # all of Hamilton that month
+        month_route = ("MONTH#" + month, "ROUTE#" + number)                 # route that month
+
+        keys = [route_all, route_hour, stop_all, day_route, month_all, month_route]
+
+        # Rush row only counts arrivals scheduled in a rush hour
+        if hour in RUSH_HOURS:
+            month_rush = ("MONTH#" + month, "ROUTE#" + number + "#RUSH")   # route that month, rush hours only
+            keys.append(month_rush)
 
         # "on time" -> "on_time" (the counter names can't have spaces)
         status = arrival["status"].replace(" ", "_")
 
-        # This one arrival adds +1 to all 4 rows it belongs to
-        for key in [route_all, route_hour, stop_all, day_route]:
+        # This one arrival adds +1 to every row it belongs to (6, or 7 in rush hour)
+        for key in keys:
             if key not in totals:                                   # first time seeing this row -> start at zero
                 totals[key] = {"early": 0, "on_time": 0, "late": 0, "total": 0}
             totals[key][status] += 1                                # +1 early / on_time / late

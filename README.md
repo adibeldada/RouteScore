@@ -94,9 +94,9 @@ Known issues, STATUS: ✅ **Fixed**
 - [x] Auto-download the city's schedule daily (Lambda + S3), so new routes and stops get names without a redeploy
 - [x] API reads route and stop names from S3 instead of files bundled with the code
 - [x] Group stats by route number instead of route ID, so a route keeps one history across schedule changes (important)
-- [ ] Monthly totals per route (`ROUTE#num / MONTH#YYYY-MM`) 
-- [ ] Monthly rush-hour totals per route (`ROUTE#num / MONTH#YYYY-MM#HOUR#HH`)
-- [ ] Rebuild all stats from saved arrivals (backfill, timed to finish between hourly runs), need to update backfill.py
+- [x] Monthly totals per route (`ROUTE#num / MONTH#YYYY-MM`) 
+- [x] Monthly rush-hour totals per route (`ROUTE#num / MONTH#YYYY-MM#HOUR#HH`)
+- [x] Rebuild all stats from saved arrivals (backfill, timed to finish between hourly runs)
 - [ ] API: route stats for a chosen month
 - [ ] Dashboard: month picker and month-vs-month comparison (e.g. fall vs. winter rush hour)
 
