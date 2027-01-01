@@ -17,9 +17,10 @@ Coming: lambda_handler
 # Paths the website can call (I designed these; frontend must use the same ones):
 #   /home                          -> get_home()                    all of Hamilton
 #   /leaderboard                   -> get_leaderboard()             main routes, best -> worst
-#   /routes/<route_id>             -> get_route(route_id)           e.g. /routes/5828
-#   /routes/<route_id>/days/<day>  -> get_route_day(route_id, day)  e.g. /routes/5828/days/2026-10-21
+#   /routes/<route_id>             -> get_route(route_id)           e.g. /routes/01
+#   /routes/<route_id>/days/<day>  -> get_route_day(route_id, day)  e.g. /routes/01/days/2026-10-21
 #   /stops/<stop_id>               -> get_stop(stop_id)             e.g. /stops/2345
+#   /stops                         -> get_stops()                   every stop id + name
 #   anything else                  -> 404 {"error": "not found"}
 
 import boto3                                        # talk to DynamoDB
@@ -31,7 +32,7 @@ import csv
 import io
 
 dynamodb = boto3.resource("dynamodb")                                         # connect to DynamoDB
-table = dynamodb.Table(os.environ.get("TABLE_NAME", "RouteScoreStack-StatsTableV3CD71D0CC-FCBS2KYLLJX3"))
+table = dynamodb.Table(os.environ.get("TABLE_NAME", "RouteScoreStack-StatsTableV4F98C2DF2-1RSS6MT4DD9HD"))
 
 s3 = boto3.client("s3")
 BUCKET = os.environ.get("BUCKET_NAME", "routescorestack-rawfeedbucket504cf208-nsj9oprvyysm")
@@ -43,14 +44,14 @@ def read_s3_text(key):
     return obj["Body"].read().decode("utf-8")
 
 def load_routes(text):
-    """Read routes.txt text into a dict of route_id -> 'short long' name."""
+    """Read routes.txt text into a dict of route number -> 'short long' name, e.g. "01" -> "01 KING"."""
     routes = {}
 
     reader = csv.DictReader(io.StringIO(text))          # text acts like a file; first line = column names
     for row in reader:
-        route_id = row["route_id"]
+        route_number = row["route_short_name"]
         route_name = f"{row['route_short_name']} {row['route_long_name']}"   # e.g. "02 BARTON"
-        routes[route_id] = route_name
+        routes[route_number] = route_name
 
     return routes
 
@@ -190,7 +191,7 @@ def get_leaderboard():
         early = int(row["early"])                  # DynamoDB gives Decimal -> int
         on_time = int(row["on_time"])
         late = int(row["late"])
-        route_id = row["pk"].replace("ROUTE#", "") # "ROUTE#5828" -> "5828"
+        route_id = row["pk"].replace("ROUTE#", "") # "ROUTE#01" -> "01"
 
         leaderboard.append({
             "route_id": route_id,   
@@ -320,21 +321,21 @@ def lambda_handler(event, context):
 
 if __name__ == "__main__":
     # --- data functions ---
-    print(get_route("5807"))
-    print(get_route_day("5807", "2026-10-21"))
-    print(get_route_day("5807", "2020-01-01"))   # no data -> None
+    print(get_route("44"))
+    print(get_route_day("44", "2026-10-21"))
+    print(get_route_day("44", "2020-01-01"))     # no data -> None
     print(get_home())
     print(get_leaderboard())
     print(get_stop("1001"))
     print(get_stop("0"))                         # not a stop -> None
-    print(len(get_stops()))                      # ~2,350 stops
+    print(len(get_stops()))                      # ~2,380 stops
     print(get_stops()[:3])                       # first 3: [{"stop_id": ..., "name": ...}, ...]
 
     # --- lambda_handler (fake API Gateway events) ---
     print(lambda_handler({"path": "/home"}, None))
     print(lambda_handler({"path": "/leaderboard"}, None))
-    print(lambda_handler({"path": "/routes/5807"}, None))
-    print(lambda_handler({"path": "/routes/5807/days/2026-10-21"}, None))
+    print(lambda_handler({"path": "/routes/44"}, None))
+    print(lambda_handler({"path": "/routes/44/days/2026-10-21"}, None))
     print(lambda_handler({"path": "/stops/1001"}, None))       # real stop id
     print(lambda_handler({"path": "/stops/0"}, None))          # → 404
     print(lambda_handler({"path": "/stops"}, None)["statusCode"])   # → 200 (just the code; the body is huge)

@@ -42,6 +42,15 @@ class InfraStack(Stack):
             billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
         )
 
+        # Stats table V4: route rows keyed by route NUMBER (ROUTE#01), so a route keeps one
+        # history across schedule changes. Filled by process (hourly) + backfill.py (rebuild).
+        table_v4 = dynamodb.Table(
+            self, "StatsTableV4",
+            partition_key = dynamodb.Attribute(name="pk", type=dynamodb.AttributeType.STRING),
+            sort_key = dynamodb.Attribute(name="sk", type=dynamodb.AttributeType.STRING),
+            billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
+        )
+
         # Site bucket: holds the website files (index.html, app.js, style.css).
         # Separate from the data bucket so the site deploy can never touch raw/ or arrivals/.
         site_bucket = s3.Bucket(
@@ -102,14 +111,14 @@ class InfraStack(Stack):
             memory_size=2048,                          # holds an hour of feeds in memory (more memory = faster too)
             environment={
                 "BUCKET_NAME": bucket.bucket_name,
-                "TABLE_NAME" : table.table_name
+                "TABLE_NAME" : table_v4.table_name
             },
         )
 
         # Process needs to read raw/ and write arrivals/.
         bucket.grant_read(process_fn)
         bucket.grant_put(process_fn)
-        table.grant_read_write_data(process_fn)
+        table_v4.grant_read_write_data(process_fn)
 
         # Timer: call the process Lambda at 5 minutes past every hour
         # (gives the last snapshot of the previous hour time to land first).
@@ -130,13 +139,13 @@ class InfraStack(Stack):
             timeout=Duration.seconds(10),
             memory_size=256,
             environment={
-                "TABLE_NAME" : table.table_name,
+                "TABLE_NAME" : table_v4.table_name,
                 "BUCKET_NAME": bucket.bucket_name,     # api.py reads static/routes.txt + stops.txt
             },
         )
 
         # api_fn needs to be able to read the table and the name files
-        table.grant_read_data(api_fn)       # API only reads the stats table
+        table_v4.grant_read_data(api_fn)       # API only reads the stats table
         bucket.grant_read(api_fn)           # and static/routes.txt + static/stops.txt
 
         # API Gateway: gives api_fn a URL. Every path (/home, /routes/5828, ...)
@@ -207,3 +216,4 @@ class InfraStack(Stack):
         # Printed after cdk deploy.
         CfnOutput(self, "ApiUrl", value=api.url)                                            # the API's URL
         CfnOutput(self, "SiteUrl", value="https://" + distribution.distribution_domain_name) # the website's URL
+        CfnOutput(self, "StatsTableV4Name", value=table_v4.table_name)                       # for backfill.py

@@ -5,6 +5,7 @@ Turns arrivals into reliability counts and saves them to DynamoDB.
 
 aggregate:   counts each arrival into 4 rows (route all-time, route by hour,
              stop all-time, route by day). Skips arrivals with no scheduled time.
+             routes rows are keyed by route number (01)
 save_totals: ADDs those counts to the running totals in the table.
 
 Only counts are stored. Percentages are worked out when reading (report.py / api.py).
@@ -17,7 +18,7 @@ from zoneinfo import ZoneInfo
 import boto3
 dynamodb = boto3.resource("dynamodb")
 
-def aggregate(final):
+def aggregate(final, route_numbers):
     """Count arrivals into scoreboard rows: (pk, sk) -> {early, on_time, late, total}."""
     totals = {}
 
@@ -26,13 +27,15 @@ def aggregate(final):
         # skip placeholder arrivals with no scheduled time (feed sends 0 = Dec 31, 1969).
         if (arrival["scheduled_time"] ==  0):
             continue
+        
+        number = route_numbers.get(arrival["route_id"], arrival["route_id"])   # "5933" -> "01"
         # Unix seconds -> Toronto time (used by the hour and day keys)
         when = datetime.fromtimestamp(arrival["scheduled_time"], ZoneInfo("America/Toronto"))
 
-        route_all = ("ROUTE#" + arrival["route_id"], "ALL")                              # route overall
-        route_hour = ("ROUTE#" + arrival["route_id"], "HOUR#" + when.strftime("%H"))     # route at that hour
+        route_all = ("ROUTE#" + number, "ALL")                              # route overall
+        route_hour = ("ROUTE#" + number, "HOUR#" + when.strftime("%H"))     # route at that hour
         stop_all = ("STOP#" + arrival["stop_id"], "ALL")                                 # stop overall
-        day_route = ("DAY#" + when.strftime("%Y-%m-%d"), "ROUTE#" + arrival["route_id"]) # route on that day
+        day_route = ("DAY#" + when.strftime("%Y-%m-%d"), "ROUTE#" + number) # route on that day
 
         # "on time" -> "on_time" (the counter names can't have spaces)
         status = arrival["status"].replace(" ", "_")
@@ -75,6 +78,6 @@ if __name__ == "__main__":
         {"trip_id": "999", "stop_sequence": 1, "route_id": "5780", "stop_id": "2345", "time": 0, "scheduled_time": 0, "offset": 0, "status": "on time"},
     ]
 
-    totals = aggregate(records)
+    totals = aggregate(records, {"5780": "02", "5828": "01"})
     for key, counts in totals.items():
         print(key, counts)

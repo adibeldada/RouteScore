@@ -14,7 +14,9 @@ Flow: lambda_handler -> load_feeds_from_s3 -> find_final_arrivals
       -> save_arrivals -> aggregate -> save_totals
 """
 
+import csv                                        # read static/routes.txt
 import gzip                                       # decompress the saved snapshots
+import io                                         # treat the file text like a file (for csv)
 import json                                       # save results as JSON Lines
 import os                                         # list folders / read environment variables
 from datetime import datetime, timedelta, timezone   # work out which hour to process
@@ -162,6 +164,15 @@ def save_arrivals(bucket_name, key, final):
     s3.put_object(Bucket=bucket_name, Key=key, Body=compressed)
     print(f"Saved {len(lines)} arrivals to {key}")
 
+def load_route_numbers(bucket_name):
+    """Read static/routes.txt from S3 and return {route_id: route_short_name}, e.g. {"5933": "01"}."""
+    obj = s3.get_object(Bucket=bucket_name, Key="static/routes.txt")   # the data bucket, the routes file
+    text = obj["Body"].read().decode("utf-8")                          # file -> text
+
+    numbers = {}
+    for row in csv.DictReader(io.StringIO(text)):                      # one row per route id
+        numbers[row["route_id"]] = row["route_short_name"]             # "5933" -> "01"
+    return numbers
 
 def lambda_handler(event, context):
     """Called by AWS every hour: process the hour that just ended."""
@@ -205,7 +216,8 @@ def lambda_handler(event, context):
     save_arrivals(bucket_name, key, final)
 
     # Step 4: count this hour's arrivals and add them to the running totals in DynamoDB.
-    totals = aggregate(final.values())
+    route_numbers = load_route_numbers(bucket_name)
+    totals = aggregate(final.values(), route_numbers)
     save_totals(table_name, totals)
 
 
